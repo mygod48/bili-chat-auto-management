@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "B站直播弹幕审核助手",
+  "version": "0.1.0",
+  "description": "把当前直播间的登录态和房管身份同步到本机审核服务。扩展本身不禁言。",
+  "minimum_chrome_version": "127",
+  "permissions": ["cookies", "tabs", "storage", "clipboardWrite"],
+  "host_permissions": [
+    "*://*.bilibili.com/*",
+    "http://127.0.0.1:7001/*",
+    "http://127.0.0.1:7071/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "直播弹幕审核",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

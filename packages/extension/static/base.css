@@ -1,0 +1,183 @@
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #1c1917;
+  background: #f4f1ec;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #9f1239;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+h1 {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.lede,
+.copy {
+  margin: 8px 0 0;
+  color: #44403c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.popup {
+  width: 360px;
+  padding: 16px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.facts div,
+section,
+.banner,
+.notice {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 10px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.facts div,
+section {
+  padding: 10px 12px;
+}
+
+section {
+  margin-top: 8px;
+}
+
+dt {
+  color: #78716c;
+  font-size: 12px;
+}
+
+dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.banner,
+.notice {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+}
+
+.banner,
+.notice.bad {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.notice.ok {
+  color: #065f46;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: #9f1239;
+  color: #fff;
+  cursor: pointer;
+}
+
+button.ghost {
+  background: transparent;
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+
+.role-anchor {
+  color: #047857;
+}
+
+.role-admin {
+  color: #1d4ed8;
+}
+
+.role-none {
+  color: #b45309;
+}
+
+.options {
+  display: grid;
+  min-height: 100vh;
+  place-items: start center;
+  padding: 48px 16px;
+}
+
+.options main {
+  width: min(560px, 100%);
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+label {
+  display: block;
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+input[type="password"],
+input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #d6d3d1;
+  border-radius: 10px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.check input {
+  margin: 0;
+}

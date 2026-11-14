@@ -7,8 +7,8 @@
   },
   "scripts": {
     "build": "pnpm --filter bili-live-guard-extension build",
-    "test": "pnpm --filter bili-live-guard-extension test",
-    "typecheck": "pnpm --filter bili-live-guard-extension typecheck",
+    "test": "pnpm --filter \"./packages/*\" test",
+    "typecheck": "pnpm --filter \"./packages/*\" typecheck",
     "check:docs": "node scripts/check-markdown.ts"
   },
   "packageManager": "pnpm@12.18.0"

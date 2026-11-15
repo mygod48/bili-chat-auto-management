@@ -6,9 +6,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "pnpm --filter bili-live-guard-extension build",
-    "test": "pnpm --filter \"./packages/*\" test",
-    "typecheck": "pnpm --filter \"./packages/*\" typecheck",
+    "build:libs": "pnpm --filter bili-live-guard-typings build && pnpm --filter bili-live-guard-stat-fe build",
+    "build": "pnpm run build:libs && pnpm --filter bili-live-guard-extension build && pnpm --filter bili-live-guard-plugin build",
+    "test": "pnpm run build:libs && pnpm --filter \"./packages/*\" --if-present test",
+    "typecheck": "pnpm run build:libs && pnpm --filter \"./packages/*\" --if-present typecheck",
     "check:docs": "node scripts/check-markdown.ts"
   },
   "packageManager": "pnpm@12.18.0"

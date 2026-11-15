@@ -1,5 +1,6 @@
 node_modules/
 dist/
+packages/bili-live-guard-plugin/lib/
 *.zip
 *.log
 .DS_Store

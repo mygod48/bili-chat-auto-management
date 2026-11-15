@@ -1,0 +1,58 @@
+{
+  "name": "bili-live-guard-plugin",
+  "version": "0.1.19",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "client",
+    "cordis.patch.yml",
+    "markdown"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild src/dsh/index.ts --bundle --platform=node --format=esm --outfile=lib/index.js --external:@deepseek-ai/cordis --external:@deepseek-ai/schemastery --external:tiny-bilibili-ws",
+    "prestart": "pnpm --filter bili-live-guard-typings build && pnpm --filter bili-live-guard-stat-fe build",
+    "start": "node src/dsh/server.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "@types/node": "^24.10.0",
+    "bili-live-guard-stat-fe": "workspace:*",
+    "bili-live-guard-typings": "workspace:*",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "tiny-bilibili-ws": "^1.1.1"
+  }
+}

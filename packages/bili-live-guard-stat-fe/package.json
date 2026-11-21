@@ -9,7 +9,9 @@
       "default": "./dist/stats-page.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "engines": {
     "node": ">=24"
   },
@@ -21,7 +23,10 @@
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
+    "@ant-design/pro-card": "^2.10.0",
+    "@dnd-kit/core": "^6.3.1",
     "antd": "^5.27.4",
+    "big.js": "^7.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

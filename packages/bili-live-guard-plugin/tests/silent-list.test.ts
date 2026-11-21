@@ -42,7 +42,7 @@ test('the list request asks for a page of ten and keeps the upstream message', a
         data: { data: [{ tuid: 1, tname: 'a', msg: '' }], total: 21, total_page: 3 },
       })
     },
-    roomId: 9,
+    roomId: '9',
     page: 2,
     pageSize: 10,
     csrf: 'csrf',
@@ -54,7 +54,7 @@ test('the list request asks for a page of ten and keeps the upstream message', a
   assert.equal(page.rows[0]?.kind, 'direct')
   const scan = await fetchSilentPage({
     fetchImpl: async () => Response.json({ code: 100004, message: '不能禁言自己哦', data: {} }),
-    roomId: 9,
+    roomId: '9',
     page: 1,
     pageSize: SCAN_PAGE_SIZE,
     csrf: 'csrf',

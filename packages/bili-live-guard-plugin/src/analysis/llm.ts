@@ -1,4 +1,6 @@
 import type { GuardConfig } from '../dsh/config.ts'
+import { readUsage, usageDetail, type TokenUsage } from './cost.ts'
+import { attachHint } from './error-hint.ts'
 import { logInfo } from '../dsh/redact.ts'
 
 interface LlmChunk {
@@ -39,16 +41,21 @@ export function hostUserMessage(text: string): { role: 'user'; content: Array<{ 
 }
 
 function logLine(level: 'info' | 'warn', line: string): void {
-  logInfo(`${level} ${line.replace(/SESSDATA|bili_jct|\btoken\b/gi, '[redacted]')}`)
+  const redacted = line.replace(/SESSDATA|bili_jct|\btoken\b/gi, '[redacted]')
+  logInfo(`${level} ${level === 'warn' ? attachHint('ds', redacted) : redacted}`)
 }
 
-export async function completeWithLlm(
+export interface LlmReport {
+  text: string
+  usage: TokenUsage | null
+  provider: string
+  model: string
+}
+
+export async function resolveLlmRoute(
   llm: unknown,
-  config: GuardConfig,
-  system: string,
-  user: string,
-  temperature: number,
-): Promise<string> {
+  config: Pick<GuardConfig, 'provider' | 'model'>,
+): Promise<{ provider: string; model: string }> {
   if (!llm || typeof llm !== 'object' || typeof (llm as LlmLike).stream !== 'function') {
     throw new Error('model route unavailable')
   }
@@ -67,9 +74,22 @@ export async function completeWithLlm(
     model = items.map(modelId).find((id): id is string => id !== null) ?? ''
   }
   if (provider === '' || model === '') throw new Error('model route unavailable')
+  return { provider, model }
+}
+
+export async function completeWithLlm(
+  llm: unknown,
+  config: GuardConfig,
+  system: string,
+  user: string,
+  temperature: number,
+): Promise<LlmReport> {
+  const { provider, model } = await resolveLlmRoute(llm, config)
+  const client = llm as LlmLike
   logLine('info', `llm stream provider=${provider} model=${model} chars=${user.length}`)
   let text = ''
   let finish = 'missing'
+  let usage: TokenUsage | null = null
   try {
     const stream = client.stream({
       provider,
@@ -79,6 +99,8 @@ export async function completeWithLlm(
       temperature,
     })
     for await (const chunk of stream) {
+      const read = readUsage(chunk)
+      if (read) usage = read
       if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
       if (chunk.type !== 'finish') continue
       finish = chunk.reason?.kind ?? 'stop'
@@ -94,6 +116,8 @@ export async function completeWithLlm(
     logLine('warn', `llm stream threw ${message}`)
     throw error instanceof Error ? error : new Error(message)
   }
-  logLine('info', `llm finish kind=${finish} chars=${text.length}`)
-  return text
+  const spent = usage ? usage.totalTokens : 0
+  const detail = usage ? usageDetail(usage, Date.now()) : 'usage=missing'
+  logLine('info', `llm finish kind=${finish} chars=${text.length} tokens=${spent} ${detail}`)
+  return { text, usage, provider, model }
 }

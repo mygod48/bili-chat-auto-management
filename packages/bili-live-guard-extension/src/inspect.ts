@@ -1,4 +1,4 @@
-import { adminListUrl, parseAdminList, parseRoomInfo, roomInfoUrl } from './bilibili.ts'
+import { adminListUrl, parseAdminList, parseRoomInfo, readBiliJson, roomInfoUrl } from './bilibili.ts'
 import { readSessionCookies, type CookieRecord } from './cookies.ts'
 import { isCacheFresh, permissionCacheKey } from './policy.ts'
 import { decideRole } from './role.ts'
@@ -32,7 +32,7 @@ async function readJson(response: Response, label: string): Promise<unknown> {
     throw new Error(`${label} HTTP ${response.status}`)
   }
   try {
-    return await response.json()
+    return readBiliJson(await response.text())
   } catch {
     throw new Error(`${label} 响应不是 JSON`)
   }
@@ -59,7 +59,7 @@ export async function inspectLiveTab(input: InspectInput): Promise<InspectResult
 
   const key = permissionCacheKey(candidate.candidateId, session.loginUid)
   let room: RoomInfo
-  let adminRoomIds: number[] = []
+  let adminRoomIds: string[] = []
   let adminComplete = false
   let adminError: string | null = null
   let cacheWrite: CacheEntry | null = null

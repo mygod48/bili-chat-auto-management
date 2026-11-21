@@ -5,9 +5,9 @@ import { emptyStatus } from '../src/types.ts'
 
 const payload = buildSyncPayload({
   cookies: { SESSDATA: 'sess', bili_jct: 'jct', DedeUserID: '7' },
-  roomId: 5,
-  anchorUid: 9,
-  loginUid: 7,
+  roomId: '5',
+  anchorUid: '9',
+  loginUid: '7',
   now: 1_000,
 })
 

@@ -22,8 +22,9 @@ export function AdminDrawer(props: {
   onBusy: (action: string) => void
   onClose: () => void
   onDone: () => Promise<void>
+  instanceId: string
 }) {
-  const { open, logs, busy, onBusy, onClose, onDone } = props
+  const { open, logs, busy, onBusy, onClose, onDone, instanceId } = props
   const [chat, setChat] = useState<ChatTurn[]>([])
   const [draft, setDraft] = useState('')
   const nextId = useRef(1)
@@ -50,18 +51,18 @@ export function AdminDrawer(props: {
     const command = draft.trim()
     if (!command || busy !== '') return
     const history = chat.slice(-6).map((item) => ({ role: item.role, content: item.content }))
-    const userTurn: ChatTurn = { id: nextId.current, role: 'user', content: command }
+    const userTurn: ChatTurn = { id: String(nextId.current), role: 'user', content: command }
     nextId.current += 1
     setChat((items) => trimTurns([...items, userTurn]))
     setDraft('')
     onBusy('admin')
     try {
-      const body = await postAdmin(command, history)
+      const body = await postAdmin(command, history, instanceId)
       const reply = typeof body.reply === 'string' ? body.reply : '没有回复'
-      setChat((items) => trimTurns([...items, { id: nextId.current, role: 'assistant', content: reply }]))
+      setChat((items) => trimTurns([...items, { id: String(nextId.current), role: 'assistant', content: reply }]))
       nextId.current += 1
     } catch {
-      setChat((items) => trimTurns([...items, { id: nextId.current, role: 'assistant', content: '命令没有送到服务端' }]))
+      setChat((items) => trimTurns([...items, { id: String(nextId.current), role: 'assistant', content: '命令没有送到服务端' }]))
       nextId.current += 1
     } finally {
       onBusy('')

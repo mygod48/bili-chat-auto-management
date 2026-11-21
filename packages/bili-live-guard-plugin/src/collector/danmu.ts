@@ -1,3 +1,4 @@
+import { biliId, isPositiveId } from 'bili-live-guard-typings'
 import type { IncomingDanmu } from './filter.ts'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -5,13 +6,9 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>
 }
 
-function positive(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
-  if (typeof value === 'string' && /^\d+$/.test(value)) {
-    const parsed = Number(value)
-    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed
-  }
-  return null
+function positive(value: unknown): string | null {
+  const id = biliId(value)
+  return isPositiveId(id) ? id : null
 }
 
 function unwrap(payload: unknown): Record<string, unknown> | null {
@@ -34,6 +31,7 @@ export function parseDanmu(payload: unknown, nowMs = Date.now()): IncomingDanmu 
   let emoticonOnly = false
   let extraAdmin = false
   let extraGuard = false
+  let medalLevel = medalLevelOf(Array.isArray(info[3]) ? info[3][0] : undefined)
   const holder = asRecord(head[15])
   if (holder && typeof holder.extra === 'string') {
     try {
@@ -43,6 +41,7 @@ export function parseDanmu(payload: unknown, nowMs = Date.now()): IncomingDanmu 
       const extraUser = asRecord(extra?.user)
       if (extraUser?.manager === 1) extraAdmin = true
       if (typeof extraUser?.guard_level === 'number' && extraUser.guard_level > 0) extraGuard = true
+      if (medalLevel === undefined) medalLevel = medalLevelOf(asRecord(extraUser?.medal)?.level)
     } catch {
       msgId = ''
     }
@@ -59,5 +58,11 @@ export function parseDanmu(payload: unknown, nowMs = Date.now()): IncomingDanmu 
     isAdmin: user[2] === 1 || extraAdmin,
     isGuard: (typeof info[7] === 'number' && info[7] > 0) || extraGuard,
     emoticonOnly,
+    ...(medalLevel === undefined ? {} : { medalLevel }),
   }
+}
+
+function medalLevelOf(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 40) return undefined
+  return value
 }

@@ -9,8 +9,8 @@ const ROLE_LABEL: Record<Role, string> = {
   none: '无管理权限',
 }
 
-function dash(value: number | null): string {
-  return value === null ? '—' : String(value)
+function dash(value: string | null): string {
+  return value !== null && /^[1-9]\d*$/.test(value) ? value : '—'
 }
 
 function syncText(status: GuardStatus | null): string {

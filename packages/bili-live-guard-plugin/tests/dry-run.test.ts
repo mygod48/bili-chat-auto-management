@@ -20,15 +20,14 @@ function curl(args: string[]): Promise<{ code: number; stdout: string; stderr: s
   })
 }
 
-test('a dry-run batch records suppressed attempts and does not call the ban endpoint', async () => {
+test('a dry-run batch leaves the banned danmaku pending and does not call the ban endpoint', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'barrage-dry-'))
   const calls: string[] = []
   const runtime = new Runtime({
     dataDir: dir,
-    config: { spam_msg_count_threshold: 1, auto_ban_enabled: false },
-    completer: async () => {
-      throw new Error('model should not run')
-    },
+    config: { auto_ban_enabled: false },
+    completer: async () =>
+      JSON.stringify([{ msg_id: 'm1', verdict: 'BANNED', confidence: 'HIGH', category: 'abuse', reason: '明确侮辱' }]),
     fetchImpl: async (input) => {
       const href = String(input)
       calls.push(href)
@@ -98,9 +97,11 @@ test('a dry-run batch records suppressed attempts and does not call the ban endp
     ])
     assert.equal(batch.code, 0, batch.stderr)
     assert.equal(batch.stdout, '{"ok":true,"message":"stored"}')
-    const statuses = runtime.db.listBanStatuses()
-    assert.ok(statuses.length > 0)
-    assert.equal(statuses.every((status) => status === 'suppressed'), true)
+    assert.equal(runtime.db.listBanStatuses().length, 0)
+    const snap = runtime.snapshot()
+    assert.equal(snap.bansSession.length, 0)
+    assert.equal(snap.alertDanmu.some((item) => item.msgId === 'm1' && item.verdict === 'BANNED'), true)
+    assert.equal(snap.handledDanmu.some((item) => item.msgId === 'm1'), false)
     assert.equal(calls.some((href) => href.includes('AddSilentUser')), false)
   } finally {
     runtime.close()

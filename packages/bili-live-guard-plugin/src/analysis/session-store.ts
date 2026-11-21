@@ -1,11 +1,11 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { SessionCookies, SyncPayload } from 'bili-live-guard-typings'
+import { biliId, parseBiliJson, type BiliId, type SessionCookies, type SyncPayload } from 'bili-live-guard-typings'
 
 export interface AccountSlot {
-  loginUid: number
-  roomId: number
-  anchorUid: number
+  loginUid: BiliId
+  roomId: BiliId
+  anchorUid: BiliId
   cookies: SessionCookies
 }
 
@@ -25,11 +25,13 @@ function readSlot(value: unknown): AccountSlot | null {
   if (typeof cookies !== 'object' || cookies === null) return null
   const jar = cookies as Record<string, unknown>
   if (typeof jar.bili_jct !== 'string' || jar.bili_jct === '') return null
-  if (typeof record.loginUid !== 'number' || typeof record.roomId !== 'number') return null
+  const loginUid = biliId(record.loginUid)
+  const roomId = biliId(record.roomId)
+  if (loginUid === '' || roomId === '') return null
   return {
-    loginUid: record.loginUid,
-    roomId: record.roomId,
-    anchorUid: typeof record.anchorUid === 'number' ? record.anchorUid : 0,
+    loginUid,
+    roomId,
+    anchorUid: biliId(record.anchorUid),
     cookies: {
       SESSDATA: typeof jar.SESSDATA === 'string' ? jar.SESSDATA : '',
       bili_jct: jar.bili_jct,
@@ -51,7 +53,7 @@ export class SessionStore {
 
   load(): SessionFile {
     try {
-      const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as unknown
+      const parsed = parseBiliJson(readFileSync(this.file, 'utf8'))
       if (typeof parsed !== 'object' || parsed === null) return empty()
       const record = parsed as Record<string, unknown>
       return {

@@ -5,10 +5,14 @@ export const SCAN_PAGE_SIZE = 20
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36'
 
+import { biliId, isPositiveId, parseBiliJson, type BiliId } from 'bili-live-guard-typings'
+import { attachHint } from './error-hint.ts'
+import { logInfo } from '../dsh/redact.ts'
+
 export interface RoomBan {
-  uid: number
+  uid: BiliId
   uname: string
-  operatorUid: number
+  operatorUid: BiliId
   operatorName: string
   at: string
   recordId: number
@@ -32,13 +36,14 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>
 }
 
-function positive(value: unknown): number | null {
+function positive(value: unknown): BiliId | null {
+  const id = biliId(value)
+  return isPositiveId(id) ? id : null
+}
+
+function recordNumber(value: unknown): number {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
-  if (typeof value === 'string' && /^\d+$/.test(value)) {
-    const parsed = Number(value)
-    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed
-  }
-  return null
+  return 0
 }
 
 function roleOf(level: unknown, operator: unknown): string {
@@ -56,10 +61,10 @@ export function parseSilentUser(value: unknown): RoomBan | null {
   return {
     uid,
     uname: typeof record.tname === 'string' ? record.tname.slice(0, 64) : '',
-    operatorUid: positive(record.uid) ?? 0,
+    operatorUid: positive(record.uid) ?? '',
     operatorName: typeof record.name === 'string' ? record.name.slice(0, 64) : '',
     at: typeof record.ctime === 'string' ? record.ctime.slice(0, 32) : '',
-    recordId: positive(record.id) ?? 0,
+    recordId: recordNumber(record.id),
     text,
     kind: text.trim() === '' ? 'direct' : 'danmaku',
     role: roleOf(record.admin_level, null),
@@ -78,7 +83,7 @@ export function parseRoomBlock(payload: unknown): RoomBan | null {
   return {
     uid,
     uname: uname.slice(0, 64),
-    operatorUid: positive(data.operator) ?? 0,
+    operatorUid: positive(data.operator) ?? '',
     operatorName: typeof data.operator_name === 'string' ? data.operator_name.slice(0, 64) : '',
     at: '',
     recordId: 0,
@@ -98,7 +103,7 @@ export function matchesBan(row: RoomBan, query: string): boolean {
 
 export async function fetchSilentPage(input: {
   fetchImpl: typeof fetch
-  roomId: number
+  roomId: BiliId
   page: number
   pageSize: number
   csrf: string
@@ -127,11 +132,12 @@ export async function fetchSilentPage(input: {
       signal: AbortSignal.timeout(8000),
     })
   } catch {
+    logInfo(attachHint('room', 'warn silent list unreachable'))
     return { ok: false, message: '禁言列表没有连上', rows: [], total: 0, totalPage: 0, page }
   }
   let payload: unknown
   try {
-    payload = await response.json()
+    payload = parseBiliJson(await response.text())
   } catch {
     return { ok: false, message: '禁言列表不是 JSON', rows: [], total: 0, totalPage: 0, page }
   }
@@ -139,6 +145,7 @@ export async function fetchSilentPage(input: {
   const code = record && typeof record.code === 'number' ? record.code : null
   if (code !== 0) {
     const message = typeof record?.message === 'string' && record.message !== '' ? record.message : '禁言列表请求失败'
+    logInfo(attachHint('room', `warn silent list code=${code ?? '-'} message=${message.slice(0, 120)}`))
     return { ok: false, message: message.slice(0, 120), rows: [], total: 0, totalPage: 0, page }
   }
   const data = asRecord(record?.data)

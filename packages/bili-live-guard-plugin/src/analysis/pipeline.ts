@@ -1,6 +1,7 @@
-import { sendBan } from './ban.ts'
-import type { BarrageDb } from './db.ts'
-import { classifyBatch, createFilterState, type ClassifiedDanmu, type FilterState, type IncomingDanmu } from '../collector/filter.ts'
+import { sendBan, sendPrivateMessage, spamPrivateNotice } from './ban.ts'
+import { attachHint } from './error-hint.ts'
+import { autoSettledAtStore, type BarrageDb } from './db.ts'
+import { classifyBatch, createFilterState, fixedDanmuLines, FLUSH_MAX, spamCheckEnabled, type ClassifiedDanmu, type FilterState, type IncomingDanmu } from '../collector/filter.ts'
 import {
   decideAttempt,
   minuteOf,
@@ -9,11 +10,13 @@ import {
   type GovSnapshot,
 } from './governance.ts'
 import { mergeByUser, type VerdictPiece } from './merge.ts'
-import { clipBytes, nextParseStreak, parseModelOutput } from './model-output.ts'
-import { reviewPrompt, userPrompt } from './prompt.ts'
+import { clipBytes, nextParseStreak, parseLiveModelOutput } from './model-output.ts'
+import { liveReviewPrompt, parseSpamReview, SPAM_REVIEW_PROMPT, userPrompt } from './prompt.ts'
 import type { SerialGate } from './queue.ts'
 import { cookieHeader, type SessionStore } from './session-store.ts'
 import { runSelfCheck } from './self-check.ts'
+import { biliId, isPositiveId, type BiliId } from 'bili-live-guard-typings'
+import { logInfo } from '../dsh/redact.ts'
 import type { GuardConfig } from '../dsh/config.ts'
 
 export interface BatchDeps {
@@ -30,21 +33,22 @@ export interface BatchDeps {
   parseStreak: () => number
   setParseStreak: (streak: number) => void
   liveKey: () => Promise<string>
-  roomId: () => number
-  anchorUid: () => number
+  roomId: () => BiliId
+  anchorUid: () => BiliId
+  liveState: () => 'unknown' | 'on' | 'off'
   alert: (level: string, code: string, message: string) => void
 }
 
-function positive(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
-  return null
+function positive(value: unknown): BiliId | null {
+  const id = biliId(value)
+  return isPositiveId(id) ? id : null
 }
 
 export function readIncoming(body: unknown): { ok: true; messages: IncomingDanmu[] } | { ok: false; message: string } {
   if (typeof body !== 'object' || body === null) return { ok: false, message: 'invalid json' }
   const messages = (body as { messages?: unknown }).messages
   if (!Array.isArray(messages)) return { ok: false, message: 'invalid json' }
-  if (messages.length > 40) return { ok: false, message: 'batch too large' }
+  if (messages.length > FLUSH_MAX) return { ok: false, message: 'batch too large' }
   const incoming: IncomingDanmu[] = []
   for (const item of messages) {
     if (typeof item !== 'object' || item === null) return { ok: false, message: 'invalid json' }
@@ -79,6 +83,7 @@ function piecesFrom(rows: ClassifiedDanmu[], modelById: Map<string, VerdictPiece
     pieces.push({
       msgId: row.message.msg_id,
       uid: row.message.uid,
+      uname: row.message.uname,
       ts: row.message.ts,
       text: row.message.text,
       verdict: row.verdict,
@@ -97,7 +102,7 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
   try {
     const config = deps.config()
     const session = deps.sessions.load()
-    const loginUid = session.execution?.loginUid ?? 0
+    const loginUid = session.execution?.loginUid ?? ''
     const rows = classifyBatch(deps.filter, messages, {
       nowMs: deps.now(),
       anchorUid: deps.anchorUid(),
@@ -105,7 +110,10 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
       whitelist: config.whitelist_uids,
       windowSeconds: config.spam_window_seconds,
       threshold: config.spam_msg_count_threshold,
+      detectSpam: spamCheckEnabled(config.spam_only_when_live, deps.liveState()),
+      fixedTexts: fixedDanmuLines(config.fixed_danmu),
     })
+    await reviewSpam(deps, rows, deps.roomId())
     const modelRows = rows.filter((row) => row.sendToModel)
     const liveKey = await deps.liveKey()
     const roomId = deps.roomId()
@@ -115,11 +123,11 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
     const modelById = new Map<string, VerdictPiece>()
     if (modelRows.length > 0) {
       const expected = modelRows.map((row) => row.message.msg_id)
-      const prompt = userPrompt(modelRows.map((row) => row.message))
+      const prompt = userPrompt(modelRows.map((row, index) => ({ msg_id: String(index + 1), text: row.message.text })))
       let raw = ''
       let transportFailed = false
       try {
-        raw = await deps.complete(reviewPrompt(config.ban_policy), prompt, config.temperature)
+        raw = await deps.complete(liveReviewPrompt(config.ban_policy), prompt, config.temperature)
       } catch {
         transportFailed = true
       }
@@ -128,7 +136,7 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
         excerpt = clipBytes(prompt)
         deps.alert('warn', 'model', '模型没有返回，本批不禁言')
       } else {
-      const parsed = parseModelOutput(raw, expected)
+      const parsed = parseLiveModelOutput(raw, expected)
       const streak = nextParseStreak(deps.parseStreak(), parsed.ok)
       deps.setParseStreak(streak.streak)
       if (streak.alert) deps.alert('warn', 'parse_error', '连续 3 批模型输出无法解析，本批不禁言')
@@ -142,6 +150,7 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
           modelById.set(item.msg_id, {
             msgId: item.msg_id,
             uid: sourceRow.message.uid,
+            uname: sourceRow.message.uname,
             ts: sourceRow.message.ts,
             text: sourceRow.message.text,
             verdict: item.verdict,
@@ -165,6 +174,9 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
     for (const row of rows) {
       if (row.duplicate) continue
       const piece = byMsg.get(row.message.msg_id)
+      const verdict = piece?.verdict ?? (parseFailed && row.sendToModel ? null : row.verdict)
+      const category = piece?.category ?? (parseFailed && row.sendToModel ? 'PARSE_ERROR' : row.category)
+      const source = piece?.source ?? row.source
       deps.db.insertRaw({
         msgId: row.message.msg_id,
         roomId,
@@ -175,12 +187,20 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
         ts: row.message.ts,
         receivedAt: nowMs,
         flags: { spam: row.spam, duplicate: false },
-        verdict: piece?.verdict ?? (parseFailed && row.sendToModel ? null : row.verdict),
+        verdict,
         confidence: piece?.confidence ?? null,
-        category: piece?.category ?? (parseFailed && row.sendToModel ? 'PARSE_ERROR' : row.category),
-        source: piece?.source ?? row.source,
+        category,
+        source,
         reason: piece?.reason ?? row.reason,
         batchId,
+        aiOpinion: row.aiOpinion,
+        autoSettled: autoSettledAtStore({
+          verdict,
+          category,
+          source,
+          autoBan: config.auto_ban_enabled,
+          settleSpam: config.auto_ban_enabled && config.spam_only_when_live,
+        }),
       })
     }
     if (!parseFailed) {
@@ -205,13 +225,21 @@ export async function handleBatch(deps: BatchDeps, messages: IncomingDanmu[]): P
           liveKey,
           roomId,
           uid: item.uid,
-          text: item.texts[0] ?? '',
+          text: item.triggerText,
+          reason: item.reason,
+          uname: item.triggerUname,
+          msgId: item.triggerMsgId,
+          alertMsgIds: item.alertMsgIds,
           verdict: item.verdict,
           confidence: item.confidence,
           source: item.source,
           category: item.category,
           nowMs,
         })
+      }
+      for (const row of rows) {
+        if (row.source !== 'spam_review' || row.verdict !== 'BANNED') continue
+        if (deps.db.openAlert(roomId, row.message.msg_id)) deps.db.holdFailedSpamReview(row.message.msg_id)
       }
     }
     deps.db.purgeRaw(nowMs)
@@ -226,10 +254,14 @@ async function govern(
   input: {
     verdictId: number
     liveKey: string
-    roomId: number
-    uid: number
+    roomId: BiliId
+    uid: BiliId
     text: string
-    verdict: 'REMOVED' | 'FLAGGED' | 'APPROVED'
+    reason: string
+    uname: string
+    msgId: string
+    alertMsgIds: string[]
+    verdict: 'BANNED' | 'FLAGGED' | 'APPROVED'
     confidence: 'HIGH' | 'MEDIUM' | 'LOW'
     source: string
     category: string
@@ -238,20 +270,21 @@ async function govern(
 ): Promise<void> {
   const config = deps.config()
   const session = deps.sessions.load()
-  const loginUid = session.execution?.loginUid ?? 0
+  const loginUid = session.execution?.loginUid ?? ''
   const whitelisted =
     config.whitelist_uids.includes(input.uid) ||
-    (deps.anchorUid() > 0 && input.uid === deps.anchorUid()) ||
-    (loginUid > 0 && input.uid === loginUid)
+    (isPositiveId(deps.anchorUid()) && input.uid === deps.anchorUid()) ||
+    (isPositiveId(loginUid) && input.uid === loginUid)
   let snapshot = rollToMinute(deps.gov(), minuteOf(input.nowMs))
+  const confirmedSpam = input.source === 'spam_review'
   const needsCheck =
     config.auto_ban_enabled &&
-    snapshot.phase === 'armed' &&
+    (snapshot.phase === 'armed' || confirmedSpam) &&
     config.ban_hour === 0 &&
-    input.verdict === 'REMOVED' &&
+    input.verdict === 'BANNED' &&
     input.confidence === 'HIGH' &&
     !whitelisted &&
-    (input.source === 'model' || (input.source === 'local_rule' && input.category === 'spam'))
+    (input.source === 'model' || input.source === 'spam_review' || (input.source === 'local_rule' && input.category === 'spam'))
   if (needsCheck && input.nowMs - snapshot.selfCheckAt >= 60_000 && session.execution) {
     const ok = await runSelfCheck({
       fetchImpl: deps.fetchImpl,
@@ -274,29 +307,30 @@ async function govern(
     category: input.category,
     whitelisted,
     selfCheckOk: snapshot.selfCheckOk,
+    confirmedSpam,
   })
   deps.setGov(snapshot)
-  if (decision.status === 'skip') return
-  if (!decision.send) {
+  const noteBan = (status: string, detail: string) => {
     deps.db.insertBan({
       liveKey: input.liveKey,
       uid: input.uid,
       verdictId: input.verdictId,
-      status: decision.status,
-      detail: '',
+      status,
+      detail,
       createdAt: input.nowMs,
+      text: input.text,
+      reason: input.reason,
+      uname: input.uname,
+      msgId: input.msgId,
     })
+  }
+  if (decision.status === 'skip') return
+  if (!decision.send) {
+    noteBan(decision.status, '')
     return
   }
   if (!session.execution) {
-    deps.db.insertBan({
-      liveKey: input.liveKey,
-      uid: input.uid,
-      verdictId: input.verdictId,
-      status: 'self_check',
-      detail: '',
-      createdAt: input.nowMs,
-    })
+    noteBan('self_check', '')
     return
   }
   const result = await sendBan({
@@ -310,18 +344,72 @@ async function govern(
   const kind = result.kind === 'failed' ? 'unknown' : result.kind
   const next = noteOutbound(deps.gov(), kind, minuteOf(input.nowMs))
   deps.setGov(next)
-  deps.db.insertBan({
-    liveKey: input.liveKey,
-    uid: input.uid,
-    verdictId: input.verdictId,
-    status: result.kind,
-    detail: result.code === null ? '' : String(result.code),
-    createdAt: input.nowMs,
-  })
+  noteBan(result.kind, result.code === null ? '' : String(result.code))
+  if (result.kind === 'ok' || result.kind === 'ignored') {
+    deps.db.markMessages(input.alertMsgIds, 'auto', 'session')
+    if (confirmedSpam && session.execution) {
+      const notice = await sendPrivateMessage({
+        fetchImpl: deps.fetchImpl,
+        senderUid: session.execution.loginUid,
+        receiverUid: input.uid,
+        text: spamPrivateNotice(input.roomId),
+        csrf: session.execution.cookies.bili_jct,
+        cookieHeader: cookieHeader(session.execution),
+        nowMs: input.nowMs,
+      })
+      if (!notice.ok) logInfo(attachHint('room', `warn pm uid=${input.uid} ${notice.message}`))
+    }
+  }
+  if (result.kind !== 'ok') {
+    logInfo(
+      attachHint(
+        'room',
+        `warn ban uid=${input.uid} kind=${result.kind} code=${result.code ?? '-'} message=${result.message}`,
+      ),
+    )
+  }
   if (result.kind === 'login' || result.kind === 'csrf') deps.alert('warn', 'degraded', '登录态失效，已停止执行')
   if (result.kind === 'permission') deps.alert('warn', 'circuit', '权限不足，已熔断')
   if (next.phase === 'circuitOpen' && snapshot.phase !== 'circuitOpen' && result.kind !== 'permission') {
     deps.alert('warn', 'circuit', '连续两个执行分钟只有失败，已熔断')
+  }
+}
+
+async function reviewSpam(deps: BatchDeps, rows: ClassifiedDanmu[], roomId: string): Promise<void> {
+  const config = deps.config()
+  const seen = new Set<string>()
+  for (const row of rows) {
+    if (!row.reviewTexts || row.reviewTexts.length === 0 || seen.has(row.message.uid)) continue
+    seen.add(row.message.uid)
+    if (deps.db.latestOpenAlert(roomId, row.message.uid)) continue
+    const covered = new Set(row.reviewTexts.map((item) => item.msg_id))
+    for (const other of rows) {
+      if (other === row || !covered.has(other.message.msg_id) || !other.sendToModel) continue
+      other.sendToModel = false
+      other.verdict = null
+      other.source = null
+      other.category = ''
+      other.reason = ''
+    }
+    let raw = ''
+    try {
+      raw = await deps.complete(SPAM_REVIEW_PROMPT, userPrompt(row.reviewTexts), config.temperature)
+    } catch {
+      raw = ''
+    }
+    const review = parseSpamReview(raw)
+    row.aiOpinion = review.opinion
+    row.category = 'spam'
+    row.source = 'spam_review'
+    if (review.pass) {
+      row.verdict = 'BANNED'
+      row.confidence = 'HIGH'
+      row.reason = review.opinion
+    } else {
+      row.verdict = 'FLAGGED'
+      row.confidence = review.confidence === 'HIGH' ? 'MEDIUM' : review.confidence
+      row.reason = '刷屏'
+    }
   }
 }
 

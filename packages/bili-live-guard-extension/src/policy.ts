@@ -1,7 +1,7 @@
 import { COOKIE_THROTTLE_MS, PERMISSION_CACHE_MS } from './types.ts'
 import { parseLiveRoomUrl } from './room-url.ts'
 
-export function permissionCacheKey(candidateId: number, loginUid: number): string {
+export function permissionCacheKey(candidateId: string, loginUid: string): string {
   return `${candidateId}:${loginUid}`
 }
 

@@ -1,16 +1,25 @@
 ---
 name: dsh-plugin-install
 description: >-
-  Install, update, or remove a DeepSeek Harness (DSH) plugin only through the
-  dsh shell command. After any change to bili-live-guard-plugin,
-  bili-live-guard-stat-fe, or bili-live-guard-typings, rebuild, pack, and
-  install with dsh, then restart the desktop Harness before finishing. Use when plugin code changed, the user
-  asks to install a plugin, pack a tarball into the desktop profile, run dsh
-  plugin add, or change ~/.dsh/profiles/*/package.json. Never edit that
-  package.json by hand.
+  Use when about to edit or already editing
+  packages/bili-live-guard-plugin, packages/bili-live-guard-stat-fe, or
+  packages/bili-live-guard-typings, including logs, comments, and tests.
+  Also use when the user mentions dsh, a plugin tarball, installing or
+  removing bili-live-guard-plugin, restarting DeepSeek Harness, or
+  ~/.dsh/profiles/*/package.json. Read this skill before the first edit
+  and again before the final reply. Listing, stopping, or starting
+  DeepSeek Harness.exe belongs to this task when a command check blocks it.
 ---
 
 # 用 dsh 安装插件
+
+## 触发时机
+
+准备修改 `packages/bili-live-guard-plugin`、`packages/bili-live-guard-stat-fe` 或 `packages/bili-live-guard-typings` 时先读这份技能，不要等改完才读。只改日志、注释或测试也算。
+
+同一次任务里，测试通过后立刻构建、打包、用 `dsh` 安装，然后重启桌面端 Harness。写出最后一条回复之前必须做完。不要只提醒用户自己重启。
+
+列出进程、结束 `DeepSeek Harness.exe`、再启动 `D:/DSHarness/DeepSeek Harness.exe` 都是这次安装的一部分，不是无关的桌面操作。命令若被安全检查拦住，用批准流程重试同一条命令，不要改成跳过重启。
 
 安装、更新、卸载 DSH 插件只运行 `dsh` 命令。profile 目录里的 `package.json` 由 `dsh` 自己改。
 

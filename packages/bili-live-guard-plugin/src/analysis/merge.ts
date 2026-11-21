@@ -2,7 +2,8 @@ import type { Confidence, Verdict } from '../collector/filter.ts'
 
 export interface VerdictPiece {
   msgId: string
-  uid: number
+  uid: string
+  uname: string
   ts: number
   text: string
   verdict: Verdict
@@ -13,7 +14,7 @@ export interface VerdictPiece {
 }
 
 export interface MergedVerdict {
-  uid: number
+  uid: string
   verdict: Verdict
   confidence: Confidence
   category: string
@@ -21,15 +22,19 @@ export interface MergedVerdict {
   reason: string
   msgIds: string[]
   texts: string[]
+  triggerMsgId: string
+  triggerText: string
+  triggerUname: string
+  alertMsgIds: string[]
   windowStart: number
   windowEnd: number
 }
 
-const verdictRank: Record<Verdict, number> = { REMOVED: 3, FLAGGED: 2, APPROVED: 1 }
+const verdictRank: Record<Verdict, number> = { BANNED: 3, FLAGGED: 2, APPROVED: 1 }
 const confidenceRank: Record<Confidence, number> = { HIGH: 3, MEDIUM: 2, LOW: 1 }
 
 export function mergeByUser(pieces: VerdictPiece[]): MergedVerdict[] {
-  const groups = new Map<number, VerdictPiece[]>()
+  const groups = new Map<string, VerdictPiece[]>()
   for (const piece of pieces) {
     const list = groups.get(piece.uid) ?? []
     list.push(piece)
@@ -53,6 +58,10 @@ export function mergeByUser(pieces: VerdictPiece[]): MergedVerdict[] {
       reason: verdictFrom.reason,
       msgIds: list.map((item) => item.msgId),
       texts: list.map((item) => item.text),
+      triggerMsgId: verdictFrom.msgId,
+      triggerText: verdictFrom.text,
+      triggerUname: verdictFrom.uname,
+      alertMsgIds: list.filter((item) => item.verdict === 'BANNED' || item.verdict === 'FLAGGED').map((item) => item.msgId),
       windowStart: Math.min(...stamps),
       windowEnd: Math.max(...stamps),
     })

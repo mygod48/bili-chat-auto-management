@@ -12,18 +12,18 @@ export const SYNC_DEADLINE_MS = 3_000
 export type Role = 'anchor' | 'admin' | 'none'
 
 export interface RoomInfo {
-  roomId: number
-  shortId: number
-  anchorUid: number
+  roomId: string
+  shortId: string
+  anchorUid: string
 }
 
 export interface CacheEntry {
   key: string
   at: number
-  loginUid: number
-  candidateId: number
+  loginUid: string
+  candidateId: string
   room: RoomInfo
-  adminRoomIds: number[]
+  adminRoomIds: string[]
   adminComplete: boolean
 }
 
@@ -38,11 +38,11 @@ export interface SyncState {
 export interface GuardStatus {
   phase: 'idle' | 'ready' | 'error'
   pageUrl: string | null
-  candidateId: number | null
-  roomId: number | null
-  shortId: number | null
-  anchorUid: number | null
-  loginUid: number | null
+  candidateId: string | null
+  roomId: string | null
+  shortId: string | null
+  anchorUid: string | null
+  loginUid: string | null
   role: Role | null
   basis: string | null
   error: string | null

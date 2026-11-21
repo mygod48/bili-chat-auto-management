@@ -6,7 +6,7 @@ export interface CookieRecord {
 }
 
 export type CookieRead =
-  | { ok: true; cookies: SessionCookies; loginUid: number }
+  | { ok: true; cookies: SessionCookies; loginUid: string }
   | { ok: false; error: string }
 
 function firstValue(cookies: CookieRecord[], name: string): string {
@@ -23,7 +23,7 @@ export function readSessionCookies(cookies: CookieRecord[]): CookieRead {
   if (SESSDATA === '' || DedeUserID === '') {
     return { ok: false, error: '未登录：没有读到 SESSDATA 或 DedeUserID' }
   }
-  if (!/^\d+$/.test(DedeUserID)) {
+  if (!/^[1-9]\d*$/.test(DedeUserID)) {
     return { ok: false, error: 'DedeUserID 不是数字，无法识别当前登录用户' }
   }
   if (bili_jct === '') {
@@ -32,6 +32,6 @@ export function readSessionCookies(cookies: CookieRecord[]): CookieRead {
   return {
     ok: true,
     cookies: { SESSDATA, bili_jct, DedeUserID },
-    loginUid: Number(DedeUserID),
+    loginUid: DedeUserID,
   }
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchStats } from '../api.ts'
 import type { StatsPayload } from '../types.ts'
 
-export function useStats(): {
+export function useStats(instanceId: string): {
   payload: StatsPayload | null
   error: string | null
   rateText: string
@@ -16,19 +16,22 @@ export function useStats(): {
 
   const reload = useCallback(async () => {
     try {
-      const next = await fetchStats()
+      const next = await fetchStats(instanceId)
       if (!alive.current) return
       setPayload(next)
       setError(null)
       const now = Date.now()
-      if (rateAt.current === 0 || now - rateAt.current >= 10_000) {
+      if (!next.overview.danmuEnabled) {
+        rateAt.current = 0
+        setRateText('0')
+      } else if (rateAt.current === 0 || now - rateAt.current >= 10_000) {
         rateAt.current = now
         setRateText(String(next.overview.danmuPerMin || 0))
       }
     } catch {
       if (alive.current) setError('统计没有读到')
     }
-  }, [])
+  }, [instanceId])
 
   useEffect(() => {
     alive.current = true

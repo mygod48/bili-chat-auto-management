@@ -1,4 +1,4 @@
-import type { SyncPayload } from 'bili-live-guard-typings'
+import { biliId, isPositiveId, parseBiliJson, type SyncPayload } from 'bili-live-guard-typings'
 
 export type { SyncPayload }
 
@@ -13,7 +13,7 @@ export function parseSync(
 ): SyncResponse & { session: SyncPayload | null } {
   let parsed: unknown
   try {
-    parsed = JSON.parse(rawBody)
+    parsed = parseBiliJson(rawBody)
   } catch {
     return { status: 400, body: { ok: false, message: 'invalid json' }, session: null }
   }
@@ -32,7 +32,9 @@ export function parseSync(
   if (typeof csrf !== 'string' || csrf === '' || headerToken !== csrf) {
     return { status: 401, body: { ok: false, message: 'token mismatch' }, session: null }
   }
-  if (typeof record.room_id !== 'number' || typeof record.login_uid !== 'number') {
+  const roomId = biliId(record.room_id)
+  const loginUid = biliId(record.login_uid)
+  if (!isPositiveId(roomId) || !isPositiveId(loginUid)) {
     return { status: 400, body: { ok: false, message: 'missing room' }, session: null }
   }
   return {
@@ -44,9 +46,9 @@ export function parseSync(
         bili_jct: csrf,
         DedeUserID: typeof record.cookies?.DedeUserID === 'string' ? record.cookies.DedeUserID : '',
       },
-      room_id: record.room_id,
-      anchor_uid: typeof record.anchor_uid === 'number' ? record.anchor_uid : 0,
-      login_uid: record.login_uid,
+      room_id: roomId,
+      anchor_uid: biliId(record.anchor_uid),
+      login_uid: loginUid,
       source: typeof record.source === 'string' ? record.source : '',
       ts: typeof record.ts === 'number' ? record.ts : 0,
     },

@@ -14,12 +14,12 @@
 
 ## 阶段
 
-Phase 0 只记录不执行。扩展、采集、分析、SQLite 和统计页都要可用，`auto_ban_enabled` 保持关闭。本会执行的决定写入 `ban_attempts`。用 3 到 5 场直播复核 `REMOVED` 且 `HIGH` 的记录。
+Phase 0 只记录不执行。扩展、采集、分析、SQLite 和统计页都要可用，`auto_ban_enabled` 保持关闭。本会执行的决定写入 `ban_attempts`。用 3 到 5 场直播复核 `BANNED` 且 `HIGH` 的记录。
 
-Phase 1 才打开自动禁言，每分钟限额从 2 次开始，只执行 `REMOVED` 且 `HIGH`。连续几场没有熔断和风控错误后，再考虑提到 5 和 10。
+Phase 1 才打开自动禁言，每分钟限额从 2 次开始，只执行 `BANNED` 且 `HIGH`。连续几场没有熔断和风控错误后，再考虑提到 5 和 10。
 
 Phase 2 按误判调整提示词、白名单和本地规则。
 
 ## 当前进度
 
-扩展已可打包验证。DSH 插件已经接上本机同步、采集、本地筛选、DeepSeek 批量裁决、SQLite 和统计页。`auto_ban_enabled` 默认关闭，本会禁言的记录写入 `ban_attempts.status=suppressed`。统计页可以下管理员指令，时长按本场、小时或永久发给 B 站。插件配置里有禁言尺度。本场列表读本地记录，本直播间列表读 B 站当前禁言名单。没有插件时，扩展仍应能显示房间和身份；同步失败要在弹窗里写明。统计页是可拖拽的分栏，采集器开关表示是否持续连接。桌面端入口是 `lib/index.js`，用 `dsh plugin add` 安装，装完要重启 Harness。
+扩展已可打包验证。DSH 插件已经接上本机同步、采集、本地筛选、DeepSeek 批量裁决、SQLite 和统计页。`auto_ban_enabled` 默认关闭，本会禁言的记录写入 `ban_attempts.status=suppressed`。统计页可以下管理员指令，时长按本场、小时或永久发给 B 站。插件配置里有禁言尺度。本场列表读本地记录，本直播间列表读 B 站当前禁言名单。没有插件时，扩展仍应能显示房间和身份；同步失败要在弹窗里写明。统计页默认两列，边界可拖；布局模式里改槽位后保存。采集器开关表示是否持续连接。桌面端入口是 `lib/index.js`，用 `dsh plugin add` 安装，装完要重启 Harness。

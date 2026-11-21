@@ -1,17 +1,18 @@
+import { biliId, isPositiveId, parseBiliJson } from 'bili-live-guard-typings'
 import type { RoomInfo } from './types.ts'
 
-export function roomInfoUrl(candidateId: number): string {
+export function roomInfoUrl(candidateId: string): string {
   return `https://api.live.bilibili.com/room/v1/Room/get_info?room_id=${candidateId}`
 }
 
-export function adminListUrl(loginUid: number): string {
+export function adminListUrl(loginUid: string): string {
   return `https://api.live.bilibili.com/xlive/app-ucenter/v1/roomAdmin/get_by_uid?uid=${loginUid}&page=1&page_size=200`
 }
 
 export type RoomInfoRead = { ok: true; room: RoomInfo } | { ok: false; error: string }
 
 export type AdminListRead =
-  | { ok: true; roomIds: number[]; complete: boolean }
+  | { ok: true; roomIds: string[]; complete: boolean }
   | { ok: false; error: string }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -24,13 +25,13 @@ function apiMessage(body: Record<string, unknown>): string {
   return typeof message === 'string' ? message : ''
 }
 
-function positiveInt(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
-  if (typeof value === 'string' && /^\d+$/.test(value)) {
-    const parsed = Number(value)
-    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed
-  }
-  return null
+function positiveInt(value: unknown): string | null {
+  const id = biliId(value)
+  return isPositiveId(id) ? id : null
+}
+
+export function readBiliJson(text: string): unknown {
+  return parseBiliJson(text)
 }
 
 export function parseRoomInfo(payload: unknown): RoomInfoRead {
@@ -45,17 +46,14 @@ export function parseRoomInfo(payload: unknown): RoomInfoRead {
   const roomId = positiveInt(data.room_id)
   const anchorUid = positiveInt(data.uid)
   const shortIdRaw = data.short_id
-  const shortId =
-    shortIdRaw === 0 || shortIdRaw === '0'
-      ? 0
-      : positiveInt(shortIdRaw)
+  const shortId = shortIdRaw === 0 || shortIdRaw === '0' ? '0' : positiveInt(shortIdRaw)
   if (roomId === null || anchorUid === null || shortId === null) {
     return { ok: false, error: 'get_info 响应缺少真实 room_id、short_id 或主播 uid' }
   }
   return { ok: true, room: { roomId, shortId, anchorUid } }
 }
 
-function roomIdOf(item: Record<string, unknown>): number | null {
+function roomIdOf(item: Record<string, unknown>): string | null {
   return positiveInt(item.roomid) ?? positiveInt(item.room_id)
 }
 
@@ -83,7 +81,7 @@ export function parseAdminList(payload: unknown): AdminListRead {
     const page = asRecord(record.page)
     if (page && typeof page.total_count === 'number') total = page.total_count
   }
-  const roomIds: number[] = []
+  const roomIds: string[] = []
   for (const row of rows) {
     const record = asRecord(row)
     if (!record) continue

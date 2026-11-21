@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
+import { attachHint } from './error-hint.ts'
 import type { BanClass } from './governance.ts'
 
 export const BAN_URL = 'https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/AddSilentUser'
 export const UNBAN_URL = 'https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/DelSilentUser'
+export const PM_URL = 'https://api.vc.bilibili.com/web_im/v1/web_im/send_msg'
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36'
@@ -15,6 +18,7 @@ export function classifyBanResponse(code: number, message: string): BanClass {
   if (
     text.includes('已经') ||
     text.includes('已禁言') ||
+    text.includes('已被撤销') ||
     text.includes('不存在') ||
     text.includes('无效') ||
     text.includes('不能禁言自己')
@@ -81,23 +85,24 @@ function readBanPayload(payload: unknown): BanCall {
   return { kind: classifyBanResponse(code, message), code, message }
 }
 
-export function describeModeration(op: 'ban' | 'unban', uid: number, result: BanCall): { ok: boolean; message: string } {
+export function describeModeration(op: 'ban' | 'unban', uid: string, result: BanCall): { ok: boolean; message: string } {
   const verb = op === 'ban' ? '禁言' : '解禁'
   const code = result.code === null ? '' : ` (${result.code})`
   const text = result.message.replace(/SESSDATA|bili_jct|\btoken\b/gi, '[redacted]').replace(/\s+/g, ' ').trim()
   const useful = text !== '' && text !== '0' && text.toLowerCase() !== 'ok'
   const self = text.includes('不能禁言自己')
   const label = result.kind !== 'ok' && useful ? text.slice(0, 120) : result.kind
+  const message = `${verb} ${uid}：${label}${code}`
   return {
     ok: (result.kind === 'ok' || result.kind === 'ignored') && !self,
-    message: `${verb} ${uid}：${label}${code}`,
+    message: result.kind === 'ok' ? message : attachHint('room', message),
   }
 }
 
 export async function sendBan(input: {
   fetchImpl: typeof fetch
-  roomId: number
-  uid: number
+  roomId: string
+  uid: string
   text: string
   csrf: string
   cookieHeader: string
@@ -139,10 +144,72 @@ export async function sendBan(input: {
   return readBanPayload(payload)
 }
 
+export function spamPrivateNotice(roomId: string): string {
+  const room = /^[1-9]\d*$/.test(roomId) ? roomId : ''
+  const where = room === '' ? '直播间' : `直播间 ${room}`
+  return `你在${where}的弹幕被判定为刷屏，已被禁言。请遵守直播间秩序。`
+}
+
+export async function sendPrivateMessage(input: {
+  fetchImpl: typeof fetch
+  senderUid: string
+  receiverUid: string
+  text: string
+  csrf: string
+  cookieHeader: string
+  nowMs?: number
+}): Promise<{ ok: boolean; message: string }> {
+  const seconds = Math.floor((input.nowMs ?? Date.now()) / 1000)
+  const content = JSON.stringify({ content: input.text.slice(0, 500) })
+  const body = new URLSearchParams({
+    'msg[sender_uid]': input.senderUid,
+    'msg[receiver_id]': input.receiverUid,
+    'msg[receiver_type]': '1',
+    'msg[msg_type]': '1',
+    'msg[msg_status]': '0',
+    'msg[content]': content,
+    'msg[timestamp]': String(seconds),
+    'msg[new_face_version]': '0',
+    'msg[dev_id]': randomUUID(),
+    from_firework: '0',
+    build: '0',
+    mobi_app: 'web',
+    csrf: input.csrf,
+    csrf_token: input.csrf,
+  })
+  let response: Response
+  try {
+    response = await input.fetchImpl(PM_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: input.cookieHeader,
+        'user-agent': UA,
+        referer: 'https://message.bilibili.com/',
+      },
+      body,
+      signal: AbortSignal.timeout(8000),
+    })
+  } catch {
+    return { ok: false, message: '私信没有发出' }
+  }
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    return { ok: false, message: '私信没有发出' }
+  }
+  const record = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : null
+  const code = record && typeof record.code === 'number' ? record.code : null
+  if (code === 0) return { ok: true, message: '' }
+  const text = apiText(record).replace(/SESSDATA|bili_jct|\btoken\b/gi, '[redacted]').slice(0, 120)
+  return { ok: false, message: text || '私信没有发出' }
+}
+
 export async function sendUnban(input: {
   fetchImpl: typeof fetch
-  roomId: number
-  uid: number
+  roomId: string
+  uid: string
   csrf: string
   cookieHeader: string
 }): Promise<BanCall> {

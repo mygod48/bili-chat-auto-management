@@ -1,7 +1,9 @@
-import { Button, Empty, Input, List, Pagination, Segmented, Space, Typography } from 'antd'
+import { App, Button, Empty, Input, List, Pagination, Segmented, Space, Typography } from 'antd'
 import { useEffect, useRef, useState } from 'react'
-import { fetchRoomPage, fetchRoomScan } from '../api.ts'
+import { fetchRoomPage, fetchRoomScan, postAlertPolicy, postDraft, postUnban } from '../api.ts'
 import type { RoomBanRow, RoomPage, SessionBan } from '../types.ts'
+import { PolicyPrompt, type PolicyEdit } from './OpsPanel.tsx'
+import { PriorDanmuButton } from './PriorDanmu.tsx'
 
 type BanMode = 'session' | 'room'
 
@@ -23,8 +25,9 @@ export function BanPanel(props: {
   sessionBans: SessionBan[]
   roomBanTick: number
   roomBanComplete: boolean
+  instanceId: string
 }) {
-  const { sessionBans, roomBanTick, roomBanComplete } = props
+  const { sessionBans, roomBanTick, roomBanComplete, instanceId } = props
   const [mode, setMode] = useState<BanMode>('session')
   const [rows, setRows] = useState<RoomBanRow[]>([])
   const [note, setNote] = useState('')
@@ -32,6 +35,10 @@ export function BanPanel(props: {
   const [pages, setPages] = useState(1)
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
+  const [edit, setEdit] = useState<PolicyEdit | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [unbanning, setUnbanning] = useState('')
+  const { message } = App.useApp()
   const modeRef = useRef(mode)
   const hoverRef = useRef(false)
   const searchingRef = useRef(searching)
@@ -49,7 +56,7 @@ export function BanPanel(props: {
   }, [mode, page, searching])
 
   async function loadRoom(nextPage: number) {
-    const body = await fetchRoomPage(nextPage)
+    const body = await fetchRoomPage(nextPage, instanceId)
     if (!alive.current || modeRef.current !== 'room' || searchingRef.current) return
     roomAtRef.current = Date.now()
     const current = body.page || nextPage
@@ -78,7 +85,7 @@ export function BanPanel(props: {
       while (!abort.signal.aborted) {
         let body: RoomPage
         try {
-          body = await fetchRoomScan(scanPage, text, abort.signal)
+          body = await fetchRoomScan(scanPage, text, abort.signal, instanceId)
         } catch {
           if (abort.signal.aborted) return
           setNote('搜索中断')
@@ -127,7 +134,7 @@ export function BanPanel(props: {
     seenTick.current = roomBanTick
     if (!roomBanComplete || modeRef.current !== 'room' || hoverRef.current || searchingRef.current) return
     const requested = pageRef.current || 1
-    void fetchRoomPage(requested).then((body) => {
+    void fetchRoomPage(requested, instanceId).then((body) => {
       if (ignore || !alive.current || modeRef.current !== 'room' || searchingRef.current) return
       roomAtRef.current = Date.now()
       setPage(body.page || requested)
@@ -158,6 +165,23 @@ export function BanPanel(props: {
     modeRef.current = 'room'
     setMode('room')
     void loadRoom(pageRef.current || 1)
+  }
+
+  async function unban(item: SessionBan) {
+    if (unbanning !== '' || saving) return
+    setUnbanning(item.uid)
+    try {
+      const result = await postUnban(instanceId, item.uid, item.text)
+      if (!result.ok) {
+        message.error(result.message || '没有解禁')
+        return
+      }
+      setEdit({ msgIds: item.msgId ? [item.msgId] : [], section: 'IGNORE', line: result.draft, source: item.text })
+    } catch {
+      message.error('没有解禁')
+    } finally {
+      setUnbanning('')
+    }
   }
 
   function submitSearch() {
@@ -226,11 +250,23 @@ export function BanPanel(props: {
               renderItem={(item) => (
                 <List.Item>
                   <Space direction="vertical" size={4}>
-                    <Typography.Text type="secondary">
-                      {new Date(item.createdAt).toLocaleString()} {item.uid} {item.uname || ''}
-                    </Typography.Text>
+                    <Space size={4} align="center">
+                      <Typography.Text type="secondary">
+                        {new Date(item.createdAt).toLocaleString()} {item.uid} {item.uname || ''}
+                      </Typography.Text>
+                      <PriorDanmuButton rows={item.prior ?? []} />
+                    </Space>
                     <Typography.Text>{item.text || '（没有对应弹幕）'}</Typography.Text>
                     <Typography.Text type="secondary">{item.reason || '（没有记录理由）'}</Typography.Text>
+                    <Button
+                      size="small"
+                      disabled={unbanning !== '' || saving}
+                      onClick={() => {
+                        void unban(item)
+                      }}
+                    >
+                      解禁用户
+                    </Button>
                   </Space>
                 </List.Item>
               )}
@@ -249,9 +285,12 @@ export function BanPanel(props: {
               return (
                 <List.Item>
                   <Space direction="vertical" size={4}>
-                    <Typography.Text type="secondary">
-                      {item.at || ''} {item.uid} {item.uname || ''}
-                    </Typography.Text>
+                    <Space size={4} align="center">
+                      <Typography.Text type="secondary">
+                        {item.at || ''} {item.uid} {item.uname || ''}
+                      </Typography.Text>
+                      <PriorDanmuButton rows={item.prior ?? []} />
+                    </Space>
                     <Typography.Text>
                       {item.kind === 'danmaku' ? '弹幕禁言' : '直接禁言'}
                       {who}
@@ -275,6 +314,37 @@ export function BanPanel(props: {
           }}
         />
       ) : null}
+      <PolicyPrompt
+        edit={edit}
+        saving={saving}
+        kind="unban"
+        onCancel={() => {
+          if (!saving) setEdit(null)
+        }}
+        onOk={() => {
+          if (!edit) return
+          const current = edit
+          setSaving(true)
+          void postAlertPolicy(instanceId, current.msgIds, current.section, current.line).then((ok) => {
+            setSaving(false)
+            if (!ok) {
+              message.error('策略没有写入')
+              return
+            }
+            setEdit(null)
+          })
+        }}
+        onLine={(line) => {
+          setEdit((current) => (current ? { ...current, line } : current))
+        }}
+        onSection={(section) => {
+          const source = edit?.source ?? ''
+          setEdit((current) => (current ? { ...current, section } : current))
+          void postDraft(instanceId, section, source).then((result) => {
+            setEdit((current) => (current && current.section === section ? { ...current, line: result.draft } : current))
+          })
+        }}
+      />
     </section>
   )
 }

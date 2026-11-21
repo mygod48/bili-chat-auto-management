@@ -1,6 +1,6 @@
 {
   "name": "bili-live-guard-plugin",
-  "version": "0.1.19",
+  "version": "0.1.21",
   "private": true,
   "type": "module",
   "main": "./lib/index.js",
@@ -53,6 +53,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.19.0",
+    "big.js": "^7.0.1",
     "tiny-bilibili-ws": "^1.1.1"
   }
 }

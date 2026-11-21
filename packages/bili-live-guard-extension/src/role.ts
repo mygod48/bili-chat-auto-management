@@ -1,18 +1,18 @@
 import type { Role } from './types.ts'
 
 export interface RoleInput {
-  loginUid: number
-  anchorUid: number
-  roomId: number
-  candidateId: number
-  adminRoomIds: number[]
+  loginUid: string
+  anchorUid: string
+  roomId: string
+  candidateId: string
+  adminRoomIds: string[]
   adminComplete: boolean
   adminError: string | null
 }
 
 export type RoleDecision = { ok: true; role: Role; basis: string } | { ok: false; error: string }
 
-function roomNote(candidateId: number, roomId: number): string {
+function roomNote(candidateId: string, roomId: string): string {
   if (candidateId === roomId) return `链接中的 ${candidateId} 已是真实 room_id。`
   return `链接中的 ${candidateId} 只是入口号，get_info 返回的真实 room_id 是 ${roomId}。`
 }

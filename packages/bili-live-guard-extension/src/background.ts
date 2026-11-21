@@ -72,7 +72,7 @@ async function runInspect(options: { force: boolean; syncToPlugin: boolean }): P
   const candidate = pageUrl ? parseLiveRoomUrl(pageUrl) : null
   const login = cookies.find((cookie) => cookie.name === 'DedeUserID')?.value
   if (!options.force && candidate && login && /^\d+$/.test(login)) {
-    cache = await readCache(permissionCacheKey(candidate.candidateId, Number(login)))
+    cache = await readCache(permissionCacheKey(candidate.candidateId, login))
   }
   const result = await inspectLiveTab({
     pageUrl,

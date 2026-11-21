@@ -6,9 +6,9 @@ export function syncUrl(port: number): string {
 
 export function buildSyncPayload(input: {
   cookies: SessionCookies
-  roomId: number
-  anchorUid: number
-  loginUid: number
+  roomId: string
+  anchorUid: string
+  loginUid: string
   now: number
 }): SyncPayload {
   return {

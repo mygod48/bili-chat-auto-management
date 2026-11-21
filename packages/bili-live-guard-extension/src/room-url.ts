@@ -1,5 +1,5 @@
 export interface LiveRoomCandidate {
-  candidateId: number
+  candidateId: string
   url: string
 }
 
@@ -16,8 +16,6 @@ export function parseLiveRoomUrl(raw: string): LiveRoomCandidate | null {
   if (url.hostname !== 'live.bilibili.com') return null
   const match = ROOM_PATH.exec(url.pathname)
   if (!match?.[1]) return null
-  if (match[1] !== String(Number(match[1]))) return null
-  const candidateId = Number(match[1])
-  if (!Number.isSafeInteger(candidateId) || candidateId <= 0) return null
-  return { candidateId, url: `${url.origin}${url.pathname}` }
+  if (!/^[1-9]\d*$/.test(match[1])) return null
+  return { candidateId: match[1], url: `${url.origin}${url.pathname}` }
 }

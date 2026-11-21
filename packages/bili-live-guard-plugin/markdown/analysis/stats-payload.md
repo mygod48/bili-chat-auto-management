@@ -1,3 +1,3 @@
 # stats-payload
 
-统计页读取的 JSON 形状。页面本身在 `bili-live-guard-stat-fe`，插件的本机 HTTP 把运行时快照按这个结构返回。`overview.danmuEnabled` 是用户是否要求持续连接弹幕，和当前是已连接、重连还是失败无关。
+统计页读取的 JSON 形状。页面本身在 `bili-live-guard-stat-fe`，插件的本机 HTTP 把运行时快照按这个结构返回。`overview.runTokens`、`overview.runStartedAt` 和 `overview.runCostCny` 只累计采集器开关开着时成功返回的模型用量。`runStartedAt` 按这段开启时长回推，开关关掉后不再把空等时间算进 tokens/min 和每小时金额。每次补全按当时是否高峰把 Flash 的 CNY 金额加进 `runCostCny`。`overview.runCacheHitTokens`、`overview.runPromptTokens` 和 `overview.runCalls` 用来算缓存命中率和平均每次请求的缓存命中 token 数。`overview.danmuEnabled` 是用户是否要求持续连接弹幕，默认否，和当前是已连接、重连还是失败无关。`overview.banPermission` 在自动禁言打开后是 `unknown`、`checking`、`ok` 或 `denied`，表示当前账号是不是该房间的主播或房管。`alertDanmu` 在自动禁言关闭时包含未处理的 `FLAGGED` 和 `BANNED`；打开时主要是还没处理的 `FLAGGED`。`handledDanmu` 在开关打开时包含已经处理的告警以及会自动了结的 `BANNED`。没记下处理方式的 `BANNED` 按自动处理和本场封禁展示。告警和本场禁言记录都带 `prior`，即该条弹幕之前最多 10 条同用户弹幕。本场禁言带 `msgId`。

@@ -18,12 +18,13 @@ export interface GateInput {
   banHour: number
   limit: number
   minuteIndex: number
-  verdict: 'REMOVED' | 'FLAGGED' | 'APPROVED'
+  verdict: 'BANNED' | 'FLAGGED' | 'APPROVED'
   confidence: 'HIGH' | 'MEDIUM' | 'LOW'
   source: string
   category: string
   whitelisted: boolean
   selfCheckOk: boolean
+  confirmedSpam?: boolean
 }
 
 export type AttemptStatus =
@@ -59,8 +60,8 @@ export function effectiveBanEnabled(snapshot: GovSnapshot): boolean {
 
 export function isExecutable(input: Pick<GateInput, 'verdict' | 'confidence' | 'source' | 'category' | 'whitelisted'>): boolean {
   if (input.whitelisted) return false
-  if (input.verdict !== 'REMOVED' || input.confidence !== 'HIGH') return false
-  if (input.source === 'model') return true
+  if (input.verdict !== 'BANNED' || input.confidence !== 'HIGH') return false
+  if (input.source === 'model' || input.source === 'spam_review') return true
   return input.source === 'local_rule' && input.category === 'spam'
 }
 
@@ -89,10 +90,10 @@ export function rollToMinute(snapshot: GovSnapshot, minuteIndex: number): GovSna
 export function decideAttempt(snapshot: GovSnapshot, input: GateInput): { send: boolean; status: AttemptStatus } {
   const current = rollToMinute(snapshot, input.minuteIndex)
   if (!isExecutable(input)) return { send: false, status: 'skip' }
+  if (!input.autoBan) return { send: false, status: 'skip' }
   if (input.banHour !== 0) return { send: false, status: 'blocked_permanent' }
-  if (!input.autoBan) return { send: false, status: 'suppressed' }
   if (current.phase === 'circuitOpen') return { send: false, status: 'circuit' }
-  if (current.phase !== 'armed') return { send: false, status: 'suppressed' }
+  if (!input.confirmedSpam && current.phase !== 'armed') return { send: false, status: 'suppressed' }
   if (current.pausedMinute === input.minuteIndex || current.sent >= input.limit) {
     return { send: false, status: 'rate_limited' }
   }

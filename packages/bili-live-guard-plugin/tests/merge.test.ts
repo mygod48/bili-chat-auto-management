@@ -6,7 +6,8 @@ test('merged verdict and confidence are chosen independently', () => {
   const merged = mergeByUser([
     {
       msgId: '1',
-      uid: 5,
+      uid: '5',
+      uname: 'ann',
       ts: 1,
       text: 'a',
       verdict: 'FLAGGED',
@@ -17,10 +18,11 @@ test('merged verdict and confidence are chosen independently', () => {
     },
     {
       msgId: '2',
-      uid: 5,
+      uid: '5',
+      uname: 'ann',
       ts: 2,
       text: 'b',
-      verdict: 'REMOVED',
+      verdict: 'BANNED',
       confidence: 'LOW',
       category: 'abuse',
       source: 'model',
@@ -28,7 +30,8 @@ test('merged verdict and confidence are chosen independently', () => {
     },
     {
       msgId: '3',
-      uid: 8,
+      uid: '8',
+      uname: 'bob',
       ts: 2,
       text: 'c',
       verdict: 'APPROVED',
@@ -38,10 +41,14 @@ test('merged verdict and confidence are chosen independently', () => {
       reason: '普通',
     },
   ])
-  const user = merged.find((item) => item.uid === 5)
-  assert.equal(user?.verdict, 'REMOVED')
+  const user = merged.find((item) => item.uid === '5')
+  assert.equal(user?.verdict, 'BANNED')
   assert.equal(user?.confidence, 'HIGH')
   assert.equal(user?.category, 'abuse')
+  assert.equal(user?.triggerMsgId, '2')
+  assert.equal(user?.triggerText, 'b')
+  assert.equal(user?.reason, '攻击')
+  assert.deepEqual(user?.alertMsgIds, ['1', '2'])
   assert.deepEqual(user?.msgIds, ['1', '2'])
   assert.equal(merged.length, 2)
 })

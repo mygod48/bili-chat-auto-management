@@ -8,7 +8,7 @@ export interface ModelItem {
   reason: string
 }
 
-const verdicts = new Set<Verdict>(['REMOVED', 'FLAGGED', 'APPROVED'])
+const verdicts = new Set<Verdict>(['BANNED', 'FLAGGED', 'APPROVED'])
 const confidences = new Set<Confidence>(['HIGH', 'MEDIUM', 'LOW'])
 
 export function clipBytes(value: string, max = 2048): string {
@@ -25,7 +25,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 function soften(item: ModelItem): ModelItem {
   const uncertain = item.reason.trim() === '' || item.category.trim() === ''
   if (!uncertain) return item
-  const verdict: Verdict = item.verdict === 'REMOVED' ? 'FLAGGED' : item.verdict
+  const verdict: Verdict = item.verdict === 'BANNED' ? 'FLAGGED' : item.verdict
   const confidence: Confidence = item.confidence === 'HIGH' ? 'MEDIUM' : item.confidence
   return { ...item, verdict, confidence, category: item.category || 'uncertain', reason: item.reason || '拿不准' }
 }
@@ -33,36 +33,91 @@ function soften(item: ModelItem): ModelItem {
 function readItem(value: unknown): ModelItem | null {
   const record = asRecord(value)
   if (!record || typeof record.msg_id !== 'string' || record.msg_id === '') return null
-  if (typeof record.verdict !== 'string' || !verdicts.has(record.verdict as Verdict)) return null
+  const verdict = record.verdict === 'REMOVED' ? 'BANNED' : record.verdict
+  if (typeof verdict !== 'string' || !verdicts.has(verdict as Verdict)) return null
   if (typeof record.confidence !== 'string' || !confidences.has(record.confidence as Confidence)) return null
   if (typeof record.category !== 'string' || typeof record.reason !== 'string') return null
   return soften({
     msg_id: record.msg_id,
-    verdict: record.verdict as Verdict,
+    verdict: verdict as Verdict,
     confidence: record.confidence as Confidence,
     category: record.category.slice(0, 40),
     reason: record.reason.slice(0, 200),
   })
 }
 
-export function parseModelOutput(
-  raw: string,
-  expectedIds: string[],
-): { ok: true; items: ModelItem[] } | { ok: false } {
+function parseJsonArray(raw: string): unknown[] | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
     const start = raw.indexOf('[')
     const end = raw.lastIndexOf(']')
-    if (start === -1 || end <= start) return { ok: false }
+    if (start === -1 || end <= start) return null
     try {
       parsed = JSON.parse(raw.slice(start, end + 1))
     } catch {
-      return { ok: false }
+      return null
     }
   }
-  if (!Array.isArray(parsed)) return { ok: false }
+  return Array.isArray(parsed) ? parsed : null
+}
+
+export function readModelItems(raw: string): ModelItem[] {
+  const parsed = parseJsonArray(raw)
+  if (!parsed) return []
+  const items: ModelItem[] = []
+  for (const value of parsed) {
+    const item = readItem(value)
+    if (item) items.push(item)
+  }
+  return items
+}
+
+function withStringId(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  if (typeof record.msg_id === 'number' && Number.isInteger(record.msg_id)) {
+    return { ...record, msg_id: String(record.msg_id) }
+  }
+  return value
+}
+
+const PASSED: Omit<ModelItem, 'msg_id'> = {
+  verdict: 'APPROVED',
+  confidence: 'LOW',
+  category: 'pass',
+  reason: '通过',
+}
+
+export function parseLiveModelOutput(
+  raw: string,
+  realIds: string[],
+): { ok: true; items: ModelItem[] } | { ok: false } {
+  const parsed = parseJsonArray(raw)
+  if (!parsed) return { ok: false }
+  const byId = new Map<string, ModelItem>()
+  for (const value of parsed) {
+    const item = readItem(withStringId(value))
+    if (!item) return { ok: false }
+    if (!byId.has(item.msg_id)) byId.set(item.msg_id, item)
+  }
+  return {
+    ok: true,
+    items: realIds.map((realId, index) => {
+      const found = byId.get(String(index + 1)) ?? byId.get(realId)
+      if (!found) return { ...PASSED, msg_id: realId }
+      return { ...found, msg_id: realId }
+    }),
+  }
+}
+
+export function parseModelOutput(
+  raw: string,
+  expectedIds: string[],
+): { ok: true; items: ModelItem[] } | { ok: false } {
+  const parsed = parseJsonArray(raw)
+  if (!parsed) return { ok: false }
   const items: ModelItem[] = []
   for (const value of parsed) {
     const item = readItem(value)

@@ -18,7 +18,7 @@ const base = {
   banHour: 0,
   limit: 10,
   minuteIndex: 0,
-  verdict: 'REMOVED' as const,
+  verdict: 'BANNED' as const,
   confidence: 'HIGH' as const,
   source: 'local_rule',
   category: 'spam',
@@ -31,11 +31,18 @@ test('dry-run and permanent settings do not send', () => {
   assert.equal(effectiveBanEnabled(armed), true)
   assert.equal(effectiveBanEnabled(emptyGov(0)), false)
   const dry = decideAttempt(armed, { ...base, autoBan: false })
-  assert.equal(dry.status, 'suppressed')
+  assert.equal(dry.status, 'skip')
   assert.equal(dry.send, false)
   const forever = decideAttempt(armed, { ...base, banHour: -1 })
   assert.equal(forever.status, 'blocked_permanent')
   assert.equal(forever.send, false)
+  const reviewed = decideAttempt(emptyGov(0), { ...base, autoBan: false, source: 'spam_review', confirmedSpam: true })
+  assert.equal(reviewed.status, 'skip')
+  assert.equal(reviewed.send, false)
+  const reviewedOn = decideAttempt(armed, { ...base, source: 'spam_review', confirmedSpam: true })
+  assert.equal(reviewedOn.send, true)
+  const blocked = decideAttempt({ ...emptyGov(0), phase: 'circuitOpen' }, { ...base, source: 'spam_review', confirmedSpam: true })
+  assert.equal(blocked.status, 'circuit')
 })
 
 test('failed sends consume the minute quota', () => {
@@ -78,7 +85,14 @@ test('the execution state machine degrades, pauses, and opens after two failed m
   assert.equal(classifyBanResponse(17002, ''), 'permission')
   assert.equal(classifyBanResponse(9, '已经禁言'), 'ignored')
   assert.equal(classifyBanResponse(100004, '不能禁言自己哦'), 'ignored')
-  const self = describeModeration('ban', 26924576, { kind: 'ignored', code: 100004, message: '不能禁言自己哦' })
+  const self = describeModeration('ban', '26924576', { kind: 'ignored', code: 100004, message: '不能禁言自己哦' })
   assert.equal(self.ok, false)
-  assert.equal(self.message, '禁言 26924576：不能禁言自己哦 (100004)')
+  assert.match(self.message, /^禁言 26924576：不能禁言自己哦 \(100004\) 〔100004〕原因：/)
+  const clearedKind = classifyBanResponse(100004, '用户已被撤销禁言啦')
+  assert.equal(clearedKind, 'ignored')
+  const cleared = describeModeration('unban', '42', { kind: clearedKind, code: 100004, message: '用户已被撤销禁言啦' })
+  assert.equal(cleared.ok, true)
+  assert.match(cleared.message, /解禁 42/)
+  assert.equal(cleared.message.includes('不能禁言自己'), false)
+  assert.equal(cleared.message.includes('登录 UID'), false)
 })

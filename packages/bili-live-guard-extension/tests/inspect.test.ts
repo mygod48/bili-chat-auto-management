@@ -39,8 +39,8 @@ test('a short-id page reports the real room and does not call it the room id', a
       return Promise.reject(new Error(`unexpected ${url}`))
     },
   })
-  assert.equal(result.status.candidateId, 1)
-  assert.equal(result.status.roomId, 5440)
+  assert.equal(result.status.candidateId, '1')
+  assert.equal(result.status.roomId, '5440')
   assert.notEqual(result.status.roomId, result.status.candidateId)
   assert.equal(result.status.role, 'none')
   assert.equal(result.status.sync.state, 'idle')
@@ -74,9 +74,9 @@ test('sync tries 7071 after 7001 fails and sends the real room id', async () => 
       ports.push(port)
       const header = new Headers(init?.headers).get('X-Plugin-Token')
       assert.equal(header, 'jct-value')
-      const body = JSON.parse(String(init?.body)) as { room_id: number; login_uid: number; source: string }
-      assert.equal(body.room_id, 5440)
-      assert.equal(body.login_uid, 9617619)
+      const body = JSON.parse(String(init?.body)) as { room_id: string; login_uid: string; source: string }
+      assert.equal(body.room_id, '5440')
+      assert.equal(body.login_uid, '9617619')
       assert.equal(body.source, 'extension')
       assert.equal(JSON.stringify(body).includes('sess-value'), true)
       if (port === 7001) return Promise.reject(new Error('connect refused'))
@@ -93,10 +93,10 @@ test('a fresh permission cache skips bilibili calls but still syncs', async () =
   const cache: CacheEntry = {
     key: '5440:100',
     at: 1_000,
-    loginUid: 100,
-    candidateId: 5440,
-    room: { roomId: 5440, shortId: 0, anchorUid: 9 },
-    adminRoomIds: [5440],
+    loginUid: '100',
+    candidateId: '5440',
+    room: { roomId: '5440', shortId: '0', anchorUid: '9' },
+    adminRoomIds: ['5440'],
     adminComplete: true,
   }
   let bilibiliCalls = 0
